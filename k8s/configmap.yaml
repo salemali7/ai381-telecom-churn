@@ -1,0 +1,11 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: churn-api-config
+  namespace: telecom-churn
+data:
+  CHURN_ENVIRONMENT: "minikube"
+  CHURN_LOG_LEVEL: "INFO"
+  CHURN_CHURN_THRESHOLD: "0.50"
+  CHURN_MODEL_DIR: "/app/models/production"
+
