@@ -14,9 +14,12 @@ RUN python -m venv /opt/venv
 ENV PATH="/opt/venv/bin:$PATH"
 
 COPY requirements.txt .
-RUN pip install --no-cache-dir --upgrade pip setuptools wheel \
+RUN pip install --no-cache-dir --upgrade pip \
     && pip install --no-cache-dir -r requirements.txt \
-    && find /opt/venv -type d -name "sboms" -exec rm -rf {} +
+    && pip uninstall -y pip setuptools wheel 2>/dev/null || true \
+    && rm -rf /opt/venv/lib/python3.13/site-packages/pip* \
+              /opt/venv/lib/python3.13/site-packages/setuptools* \
+              /opt/venv/lib/python3.13/site-packages/wheel*
 
 # ==============================================================================
 # Stage 2: Runtime - minimal, non-root production image (Lab 2 best practices)
@@ -26,9 +29,11 @@ FROM python:3.13-slim AS runtime
 RUN apt-get update \
     && apt-get upgrade -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/* \
-    && pip install --no-cache-dir --upgrade pip \
-    && rm -rf /usr/local/lib/python3.13/ensurepip/_bundled \
-    && find / -iname "*setuptools*70*" -exec rm -rf {} + 2>/dev/null || true
+              /usr/local/lib/python3.13/ensurepip \
+              /usr/local/lib/python3.13/site-packages/pip* \
+              /usr/local/lib/python3.13/site-packages/setuptools* \
+              /usr/local/lib/python3.13/site-packages/wheel* \
+              /usr/local/bin/pip*
 
 LABEL org.opencontainers.image.title="telecom-churn-service" \
     org.opencontainers.image.description="Production-grade Telecom Customer Churn ML Service (AI381 Group 27)" \
