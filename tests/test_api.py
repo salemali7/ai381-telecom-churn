@@ -37,6 +37,19 @@ def test_root_endpoint(client: TestClient) -> None:
     body = response.json()
     assert body["health"] == "/health"
     assert body["predict"] == "/predict"
+    assert body["ui"] == "/ui"
+
+
+def test_ui_dashboard_endpoint(client: TestClient) -> None:
+    ui_resp = client.get("/ui")
+    assert ui_resp.status_code == 200
+    assert "text/html" in ui_resp.headers["content-type"]
+    assert "Telecom Churn Prediction Service" in ui_resp.text
+
+    browser_root = client.get("/", headers={"Accept": "text/html"})
+    assert browser_root.status_code == 200
+    assert "text/html" in browser_root.headers["content-type"]
+    assert "Predict Churn Risk" in browser_root.text
 
 
 def test_health_endpoint_when_loaded(client: TestClient) -> None:

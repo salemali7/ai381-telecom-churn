@@ -8,6 +8,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException, Request, Response, status
+from fastapi.responses import HTMLResponse, JSONResponse
 from prometheus_client import CONTENT_TYPE_LATEST, Counter, Histogram, generate_latest
 
 from app.config import Settings, settings
@@ -20,6 +21,7 @@ from app.schemas import (
     ModelInfoResponse,
     PredictionResponse,
 )
+from app.ui import DASHBOARD_HTML
 
 logging.basicConfig(
     level=settings.log_level,
@@ -77,16 +79,25 @@ def create_app(app_settings: Settings | None = None) -> FastAPI:
         ).inc()
         return response
 
-    @app.get("/", tags=["meta"])
-    def root() -> dict[str, str]:
-        return {
-            "service": cfg.app_name,
-            "version": cfg.app_version,
-            "docs": "/docs",
-            "health": "/health",
-            "ready": "/ready",
-            "predict": "/predict",
-        }
+    @app.get("/", tags=["meta"], response_model=None)
+    def root(request: Request) -> Response:
+        if "text/html" in request.headers.get("accept", ""):
+            return HTMLResponse(content=DASHBOARD_HTML)
+        return JSONResponse(
+            content={
+                "service": cfg.app_name,
+                "version": cfg.app_version,
+                "ui": "/ui",
+                "docs": "/docs",
+                "health": "/health",
+                "ready": "/ready",
+                "predict": "/predict",
+            }
+        )
+
+    @app.get("/ui", response_class=HTMLResponse, tags=["ui"])
+    def dashboard() -> HTMLResponse:
+        return HTMLResponse(content=DASHBOARD_HTML)
 
     @app.get("/health", response_model=HealthResponse, tags=["operations"])
     def health() -> HealthResponse:
