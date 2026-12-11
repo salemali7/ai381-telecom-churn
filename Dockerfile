@@ -25,7 +25,8 @@ FROM python:3.12-slim AS runtime
 RUN apt-get update \
     && apt-get upgrade -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/* \
-    && pip install --no-cache-dir --upgrade pip setuptools wheel
+    && pip install --no-cache-dir --upgrade pip setuptools wheel \
+    && rm -rf /usr/local/lib/python3.12/ensurepip/_bundled
 
 LABEL org.opencontainers.image.title="telecom-churn-service" \
     org.opencontainers.image.description="Production-grade Telecom Customer Churn ML Service (AI381 Group 27)" \
