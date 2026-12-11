@@ -26,7 +26,8 @@ RUN apt-get update \
     && apt-get upgrade -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/* \
     && pip install --no-cache-dir --upgrade pip \
-    && rm -rf /usr/local/lib/python3.13/ensurepip/_bundled
+    && rm -rf /usr/local/lib/python3.13/ensurepip/_bundled \
+    && find / -iname "*setuptools*70*" -exec rm -rf {} + 2>/dev/null || true
 
 LABEL org.opencontainers.image.title="telecom-churn-service" \
     org.opencontainers.image.description="Production-grade Telecom Customer Churn ML Service (AI381 Group 27)" \
