@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+*.egg-info/
+dist/
+build/
+
+# MLflow local tracking store (keep models/production/ tracked for reproducible container builds)
+mlruns/
+mlartifacts/
+mlflow.db
+
+# Data & temporary files
+data/raw/
+*.log
+.env
+.DS_Store
+
