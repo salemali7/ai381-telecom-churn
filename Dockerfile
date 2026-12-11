@@ -1,7 +1,7 @@
 # ==============================================================================
 # Stage 1: Builder - install runtime dependencies into an isolated virtualenv
 # ==============================================================================
-FROM python:3.11.11-slim AS builder
+FROM python:3.12-slim AS builder
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -14,12 +14,18 @@ RUN python -m venv /opt/venv
 ENV PATH="/opt/venv/bin:$PATH"
 
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir --upgrade pip setuptools wheel \
+    && pip install --no-cache-dir -r requirements.txt
 
 # ==============================================================================
 # Stage 2: Runtime - minimal, non-root production image (Lab 2 best practices)
 # ==============================================================================
-FROM python:3.11.11-slim AS runtime
+FROM python:3.12-slim AS runtime
+
+RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/* \
+    && pip install --no-cache-dir --upgrade pip
 
 LABEL org.opencontainers.image.title="telecom-churn-service" \
     org.opencontainers.image.description="Production-grade Telecom Customer Churn ML Service (AI381 Group 27)" \
