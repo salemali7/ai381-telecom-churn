@@ -15,7 +15,8 @@ ENV PATH="/opt/venv/bin:$PATH"
 
 COPY requirements.txt .
 RUN pip install --no-cache-dir --upgrade pip setuptools wheel \
-    && pip install --no-cache-dir -r requirements.txt
+    && pip install --no-cache-dir -r requirements.txt \
+    && find /opt/venv -type d -name "sboms" -exec rm -rf {} +
 
 # ==============================================================================
 # Stage 2: Runtime - minimal, non-root production image (Lab 2 best practices)
