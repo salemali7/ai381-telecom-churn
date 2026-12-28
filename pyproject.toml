@@ -5,7 +5,7 @@ description = "Production-grade Telecom Customer Churn Prediction ML Service (AI
 requires-python = ">=3.11"
 
 [tool.pytest.ini_options]
-pythonpath = ["src"]
+pythonpath = ["src", "."]
 testpaths = ["tests"]
 addopts = "-v --tb=short"
 

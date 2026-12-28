@@ -1,4 +1,4 @@
-name: CI - Test, Security Scan, and Push Image
+name: CI - Test, Security Scan, Eval Gate, and Push Images
 
 on:
   push:
@@ -17,7 +17,7 @@ env:
 
 jobs:
   test-and-security:
-    name: Lint, Test, SAST & MLflow Gate
+    name: Lint, Test, SAST, MLflow & Eval Gate
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -38,7 +38,7 @@ jobs:
           pip install -r requirements-dev.txt
 
       - name: Lint with Ruff
-        run: ruff check src tests
+        run: ruff check src tests eval scripts
 
       - name: Python SAST security scan with Bandit
         run: bandit -r src -c pyproject.toml
@@ -51,14 +51,37 @@ jobs:
           PYTHONPATH=src python -m ml.train --model-type logistic_regression --tracking-uri sqlite:///ci_mlflow.db
           PYTHONPATH=src python -m ml.promote --tracking-uri sqlite:///ci_mlflow.db --export-dir /tmp/ci_prod_model --strict
 
+      - name: Run Golden-Set LLM Agent Evaluation Gate
+        run: |
+          PYTHONPATH=src python -m eval.run_eval --mode mock --strict --report eval/report.json
+
+      - name: Upload Evaluation Report artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: golden-set-eval-report
+          path: eval/report.json
+
       - name: Validate Kubernetes manifests with Kustomize
         run: |
           kubectl kustomize k8s/ > /dev/null
+          kubectl kustomize k8s/ollama/ > /dev/null
+          kubectl kustomize k8s/agent/ > /dev/null
 
   build-scan-push:
-    name: Build, Trivy Scan & Push Image
+    name: Build, Trivy Scan & Push Images
     runs-on: ubuntu-latest
     needs: test-and-security
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - service: api
+            dockerfile: Dockerfile
+            suffix: ""
+          - service: agent
+            dockerfile: Dockerfile.agent
+            suffix: "-agent"
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -68,16 +91,17 @@ jobs:
 
       - name: Normalize lowercase image name
         id: meta_name
-        run: echo "image=${REGISTRY}/$(echo '${{ env.IMAGE_NAME }}' | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_OUTPUT"
+        run: echo "image=${REGISTRY}/$(echo '${{ env.IMAGE_NAME }}' | tr '[:upper:]' '[:lower:]')${{ matrix.suffix }}" >> "$GITHUB_OUTPUT"
 
       - name: Build Docker image locally for Trivy scan
         uses: docker/build-push-action@v6
         with:
           context: .
+          file: ${{ matrix.dockerfile }}
           load: true
           tags: ${{ steps.meta_name.outputs.image }}:ci-scan
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=${{ matrix.service }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.service }}
 
       - name: Run Trivy container vulnerability scan
         uses: aquasecurity/trivy-action@v0.36.0
@@ -102,10 +126,10 @@ jobs:
         uses: docker/build-push-action@v6
         with:
           context: .
+          file: ${{ matrix.dockerfile }}
           push: true
           tags: |
             ${{ steps.meta_name.outputs.image }}:latest
             ${{ steps.meta_name.outputs.image }}:${{ github.sha }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-
+          cache-from: type=gha,scope=${{ matrix.service }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.service }}
