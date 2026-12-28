@@ -19,3 +19,48 @@ services:
       retries: 3
       start_period: 10s
 
+  # Local LLM fallback (when laptop disk/RAM is tight for in-cluster Ollama on minikube)
+  ollama:
+    image: ollama/ollama:latest
+    container_name: telecom-ollama
+    profiles: ["llm"]
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 15s
+
+  retention-agent:
+    build:
+      context: .
+      dockerfile: Dockerfile.agent
+    image: telecom-retention-agent:local
+    container_name: telecom-retention-agent
+    ports:
+      - "8001:8001"
+    environment:
+      AGENT_ENVIRONMENT: "local-docker"
+      AGENT_LOG_LEVEL: "INFO"
+      AGENT_CHURN_API_URL: "http://churn-api:8000"
+      AGENT_OLLAMA_BASE_URL: "http://ollama:11434"
+      AGENT_OLLAMA_MODEL: "${AGENT_OLLAMA_MODEL:-qwen2.5:3b}"
+      AGENT_HIGH_RISK_ONLY_LLM: "${AGENT_HIGH_RISK_ONLY_LLM:-false}"
+    depends_on:
+      churn-api:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/health', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+volumes:
+  ollama_data:

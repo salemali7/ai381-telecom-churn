@@ -1,0 +1,19 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: retention-agent-config
+  namespace: telecom-churn
+data:
+  AGENT_ENVIRONMENT: "production"
+  AGENT_LOG_LEVEL: "INFO"
+  AGENT_OLLAMA_BASE_URL: "http://ollama:11434"
+  AGENT_OLLAMA_MODEL: "qwen2.5:3b"
+  AGENT_CHURN_API_URL: "http://churn-api-svc:80"
+  AGENT_PLAYBOOKS_DIR: "/app/data/playbooks"
+  AGENT_MAX_INPUT_CHARS: "2000"
+  AGENT_MAX_INPUT_TOKENS: "512"
+  AGENT_MAX_OUTPUT_TOKENS: "256"
+  AGENT_TEMPERATURE: "0.2"
+  AGENT_RAG_TOP_K: "2"
+  # Toggle to "true" for Student 2's FinOps before/after optimization experiment
+  AGENT_HIGH_RISK_ONLY_LLM: "false"
