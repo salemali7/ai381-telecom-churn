@@ -1,160 +1,125 @@
-# Telecom Customer Churn Prediction Service
+# Telecom Customer Churn Prediction & Retention Agent
 
-**AI381 · Machine Learning Operations · Project Part 1 (Group 27)**
+**AI381 · Machine Learning Operations · Project Part 1 & Part 2 (Group 27)**
 
-A production-grade Machine Learning inference service that predicts telecom subscriber churn probability, risk tier, and transparent risk factors—built with FastAPI, scikit-learn, MLflow (with an automated promotion gate), Docker (multi-stage, non-root), GitHub Actions CI (tests, Bandit SAST, Trivy image scan, GHCR push), and Kubernetes/GitOps manifests for minikube.
+A production-grade Machine Learning platform combining:
+- **Part 1 (`src/app/`, `src/ml/`)**: FastAPI + scikit-learn churn prediction service, MLflow promotion gate, hardened Docker image, GitHub Actions CI, and Kubernetes/GitOps manifests.
+- **Part 2 (`src/agent/`, `eval/`, `data/playbooks/`)**: A bilingual (EN/AR) **LLM Retention Agent** powered by **Ollama (`qwen2.5:3b`)**, calling Part 1 `/predict` as a tool, grounded by local TF-IDF RAG over retention playbooks, protected by input/PII/prompt-injection guardrails, gated by a 20-case golden-set evaluation in CI, and instrumented with OpenTelemetry + Prometheus.
 
 ---
 
-## One-Command Start
+## Group 27 Work Division (Part 2: 65% / 35%)
 
-Start the containerized FastAPI service with the promoted production model in one command:
+| Owner | Share | Scope |
+| :--- | ---: | :--- |
+| **Student 1 (Salem)** | **65%** | Ollama serving (`k8s/ollama/`, `docker-compose.yml`), Retention Agent (`src/agent/`), Guardrails (`input_limit`, PII redaction, EN/AR injection), TF-IDF RAG (`data/playbooks/`), Golden-set CI eval gate (`eval/`, `.github/workflows/ci.yml`), Model-Selection Memo (`docs/MODEL_SELECTION.md`), OTel/Prometheus hooks, Part 2 Architecture Diagram |
+| **Student 2** | **35%** | Argo CD wiring of full stack, Tempo/Jaeger + Prometheus + Grafana dashboard (golden signals, tokens, drift) + SLO alert, FinOps `COST.md` with measured before/after (`AGENT_HIGH_RISK_ONLY_LLM=true`), `docs/RUNBOOK.md` |
+
+---
+
+## Quick Start
+
+### 1. Part 1 Churn API + Part 2 Retention Agent (Docker Compose)
 
 ```bash
-make up
+# Start Part 1 churn-api (:8000) and Part 2 retention-agent (:8001)
+docker compose up --build -d
+
+# Short on disk/RAM inside minikube? Run Ollama next to the cluster via Docker Compose:
+docker compose --profile llm up -d ollama
+docker exec -it telecom-ollama ollama pull qwen2.5:3b
 ```
-*(or directly: `docker compose up --build -d`)*
 
-Verify it is live:
+> **Why Ollama supports both Minikube & Docker Compose:**
+> Manifests for in-cluster Ollama live in [`k8s/ollama/`](k8s/ollama/) for Argo CD GitOps deployment. When a developer laptop is short on RAM or free disk space (e.g., our dev box had **3.9 GB free on `/`**), running Ollama with `docker compose --profile llm up -d ollama` avoids exhausting the minikube VM disk while preserving identical HTTP APIs (`http://localhost:11434`).
+
+### 2. Call the Retention Agent (`POST /advise`)
 
 ```bash
-curl http://localhost:8000/health
-curl -X POST http://localhost:8000/predict \
+curl -X POST http://localhost:8001/advise \
   -H "Content-Type: application/json" \
   -d '{
-    "tenure_months": 4,
-    "monthly_charges": 98.5,
-    "total_charges": 394.0,
-    "support_calls": 5,
-    "monthly_data_gb": 185.0,
-    "has_tech_support": false,
-    "has_roaming_bundle": false,
-    "contract_type": "month-to-month",
-    "internet_service": "fiber",
-    "payment_method": "electronic_check"
+    "query": "Customer called support 5 times about high fiber bills. Suggest retention offer.",
+    "language": "en",
+    "customer": {
+      "tenure_months": 4,
+      "monthly_charges": 98.5,
+      "total_charges": 394.0,
+      "support_calls": 5,
+      "monthly_data_gb": 185.0,
+      "has_tech_support": false,
+      "has_roaming_bundle": false,
+      "contract_type": "month-to-month",
+      "internet_service": "fiber",
+      "payment_method": "electronic_check"
+    }
   }'
 ```
-
-Interactive OpenAPI docs are available at `http://localhost:8000/docs`.
 
 ---
 
 ## Architecture
 
-See the full architecture document and data/change flows in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+See the full Part 1 + Part 2 architecture diagram and request trace in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ```mermaid
 flowchart LR
-    Dev[Developer / Git Push] --> GH[GitHub Repository main]
-    GH --> CI[GitHub Actions CI<br/>Ruff + Bandit + Pytest + Trivy]
-    CI --> GHCR[(GHCR Image Registry)]
-    ML[MLflow Training<br/>src/ml/train.py] --> Gate{Promotion Gate<br/>ROC-AUC >= floor &<br/>beats @production}
-    Gate -- Approved --> Bundle[models/production/<br/>model.joblib + metadata.json]
-    Gate -- Rejected --> Reject[Block Promotion]
-    Bundle --> CI
-    GH --> GitOps[GitOps Manifests<br/>k8s/ + Argo CD App]
-    GitOps --> K8s[Minikube Cluster<br/>Deployment x2 + Probes + HPA + PDB]
-    GHCR --> K8s
-    Client[API Client / Part 2 LLM Agent] --> K8s
+    Client[Client / Eval CI] --> Agent[Retention Agent :8001<br/>Guardrails + RAG + OTel]
+    Agent -->|POST /predict| ChurnAPI[Part 1 Churn API :8000]
+    Agent -->|POST /api/chat| Ollama[Ollama :11434<br/>qwen2.5:3b]
+    Agent -.->|/metrics| Prom[Prometheus + Grafana]
+    Agent -.->|OTLP| Tempo[Tempo / Jaeger]
 ```
 
 ---
 
-## Project Structure
+## Key Documentation & Artifacts
 
-```text
-.
-├── .github/workflows/ci.yml      # CI: lint, SAST, pytest, MLflow gate check, Trivy scan, GHCR push
-├── Dockerfile                    # Multi-stage, pinned slim Python, non-root user, HEALTHCHECK
-├── docker-compose.yml            # One-command local container run
-├── Makefile                      # Developer & operator shortcuts
-├── COST.md                       # Realistic monthly cloud vs local cost estimate
-├── docs/
-│   ├── ARCHITECTURE.md           # System diagram, component roles, request & change flows
-│   └── RUNBOOK.md                # Deploy, verify, pod recovery, rollback & troubleshooting
-├── gitops/
-│   └── argocd-application.yaml   # Argo CD GitOps Application pointing to k8s/ on main
-├── k8s/
-│   ├── namespace.yaml            # Dedicated telecom-churn namespace
-│   ├── configmap.yaml            # Runtime configuration
-│   ├── deployment.yaml           # 2 replicas, RollingUpdate, probes, resource limits, securityContext
-│   ├── service.yaml              # NodePort service (port 80 -> 8000, nodePort 30080)
-│   ├── hpa.yaml                  # HorizontalPodAutoscaler (2..5 replicas @ 70% CPU)
-│   ├── pdb.yaml                  # PodDisruptionBudget (minAvailable: 1)
-│   └── kustomization.yaml        # Kustomize entrypoint
-├── models/production/            # Promoted model artifact & metadata exported by MLflow gate
-├── src/
-│   ├── app/
-│   │   ├── config.py             # Pydantic BaseSettings
-│   │   ├── main.py               # FastAPI app, endpoints, Prometheus metrics
-│   │   ├── model_loader.py       # Artifact loader & risk factor explainer
-│   │   └── schemas.py            # Strict Pydantic v2 request/response contracts
-│   └── ml/
-│       ├── data.py               # Deterministic telecom churn dataset generator
-│       ├── pipeline.py           # scikit-learn ColumnTransformer + classifier pipelines
-│       ├── train.py              # MLflow training & model registry logging
-│       └── promote.py            # Automated MLflow promotion gate & bundle exporter
-└── tests/
-    ├── conftest.py               # Shared pytest fixtures
-    ├── test_api.py               # 13 API, schema, readiness & metrics tests
-    └── test_ml_pipeline.py       # 6 ML pipeline & MLflow promotion gate tests
-```
+- **Architecture Diagram**: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
+- **Model-Selection Memo (`qwen2.5:3b` vs `llama3.2:3b` vs `gemma2:2b`)**: [docs/MODEL_SELECTION.md](docs/MODEL_SELECTION.md)
+- **Student 1 Video Script & Post-Finish Checklist**: [docs/VIDEO_SCRIPT_STUDENT1.md](docs/VIDEO_SCRIPT_STUDENT1.md)
+- **Cost Analysis (FinOps)**: [COST.md](COST.md)
+- **Operations Runbook**: [docs/RUNBOOK.md](docs/RUNBOOK.md)
+- **Retention Playbooks (RAG Corpus)**: [data/playbooks/retention_playbooks.md](data/playbooks/retention_playbooks.md)
+- **Golden-Set Evaluation**: [eval/golden_set.jsonl](eval/golden_set.jsonl) & [eval/run_eval.py](eval/run_eval.py)
 
 ---
 
 ## API Endpoints
 
+### Part 1 — Churn Prediction API (`:8000`)
 | Method | Path | Purpose |
 | --- | --- | --- |
-| `GET` | `/` | Service metadata and endpoint discovery |
-| `GET` | `/health` | Liveness probe (process health, uptime, loaded model status) |
-| `GET` | `/ready` | Readiness probe (`200` when model is loaded, `503` otherwise) |
-| `GET` | `/model/info` | Promoted model version, algorithm, metrics, and threshold |
-| `POST` | `/predict` | Single customer churn probability, risk tier, and risk factors |
-| `POST` | `/predict/batch` | Batch churn prediction (1–100 subscribers) |
-| `GET` | `/metrics` | Prometheus metrics (`churn_api_requests_total`, `churn_predictions_total`, latency histogram) |
+| `GET` | `/health`, `/ready` | Liveness and readiness probes |
+| `GET` | `/model/info` | Promoted model metadata and metrics |
+| `POST` | `/predict`, `/predict/batch` | Single and batch churn predictions |
+| `GET` | `/metrics` | Prometheus metrics |
+
+### Part 2 — Retention Agent (`:8001`)
+| Method | Path | Purpose |
+| --- | --- | --- |
+| `GET` | `/health`, `/ready` | Liveness and readiness (checks Ollama, Churn API & playbooks) |
+| `POST` | `/advise` | Guardrails → `/predict` tool → RAG → Ollama LLM → traced recommendation |
+| `GET` | `/metrics` | Golden signals, token usage, guardrail blocks, tool calls, churn drift |
 
 ---
 
-## Local Development, MLflow & Tests
+## Local Verification & Evaluation
 
 ```bash
-# 1. Create virtualenv and install dependencies
-make setup
+# Lint, SAST, tests (Part 1 + Agent + Guardrails)
+.venv/bin/ruff check src tests eval scripts
+.venv/bin/bandit -r src -c pyproject.toml
+.venv/bin/pytest --cov=src --cov-report=term-missing
 
-# 2. Train baseline and challenger models tracked in MLflow
-make train
+# Golden-set evaluation gate (CI mode)
+PYTHONPATH=src .venv/bin/python -m eval.run_eval --mode mock --strict
 
-# 3. Run the MLflow promotion gate (promotes only if better than @production)
-make promote
+# Live benchmark of two Ollama models
+python scripts/benchmark_models.py --models qwen2.5:3b llama3.2:3b --ollama-url http://localhost:11434
 
-# 4. Run linter, security scan, and all 19 automated tests
-make lint
-make security
-make test
-
-# 5. Run FastAPI locally without Docker
-make run
+# Validate Kubernetes manifests
+kubectl kustomize k8s/ > /dev/null
+kubectl kustomize k8s/ollama/ > /dev/null
+kubectl kustomize k8s/agent/ > /dev/null
 ```
-
----
-
-## Minikube Deployment (GitOps)
-
-```bash
-minikube start --cpus=2 --memory=4096
-make k8s-deploy
-make k8s-status
-make k8s-test-recovery
-```
-
-Full deployment, verification, and rollback procedures are documented in [docs/RUNBOOK.md](docs/RUNBOOK.md).
-
----
-
-## Documentation Index
-
-- **Architecture & Flows**: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
-- **Operations Runbook**: [docs/RUNBOOK.md](docs/RUNBOOK.md)
-- **Cost Estimate**: [COST.md](COST.md)
-
