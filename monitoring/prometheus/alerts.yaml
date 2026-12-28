@@ -1,0 +1,18 @@
+groups:
+  - name: retention-agent-slo
+    rules:
+      - alert: AgentHighErrorRate
+        expr: (sum(rate(agent_requests_total{status_code=~"5.."}[5m])) / clamp_min(sum(rate(agent_requests_total[5m])), 1e-9)) > 0.01
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Retention agent error rate exceeded 1% SLO"
+          description: "Check agent_tool_calls_total{status=error} and Tempo traces."
+      - alert: AgentLatencySLOBreach
+        expr: histogram_quantile(0.95, sum(rate(agent_request_latency_seconds_bucket[5m])) by (le)) > 10
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Retention agent p95 latency exceeded 10s SLO"

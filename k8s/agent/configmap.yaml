@@ -17,3 +17,4 @@ data:
   AGENT_RAG_TOP_K: "2"
   # Toggle to "true" for Student 2's FinOps before/after optimization experiment
   AGENT_HIGH_RISK_ONLY_LLM: "false"
+  AGENT_OTEL_EXPORTER_ENDPOINT: "http://tempo.monitoring.svc.cluster.local:4318/v1/traces"

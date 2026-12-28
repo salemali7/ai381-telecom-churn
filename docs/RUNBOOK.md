@@ -163,3 +163,10 @@ print('Rolled back @production to v' + prev.version)
 | Promotion gate rejects model | Candidate ROC-AUC below floor (`0.78`) or did not beat `@production + 0.005` | Expected safety behavior. Inspect MLflow metrics (`mlflow ui --backend-store-uri sqlite:///mlflow.db`) and improve features/hyperparameters. |
 | Trivy fails in CI | Newly disclosed `HIGH`/`CRITICAL` CVE in base OS or Python package | Bump base image tag in `Dockerfile` or upgrade vulnerable package in `requirements.txt`. |
 
+
+## Part 2 · Live Fault Diagnosis (Demo Day)
+
+1. Simulate dependency failure by scaling down `ollama` or `churn-api` in `telecom-churn`.
+2. Watch `agent_tool_calls_total{status="error"}` rise and `AgentHighErrorRate` fire in Prometheus/Grafana.
+3. Open Tempo/Jaeger and locate the failed `trace_id` span (`tool.predict_churn` or `llm.ollama.chat`).
+4. Restore the deployment replicas and confirm SLO recovery.

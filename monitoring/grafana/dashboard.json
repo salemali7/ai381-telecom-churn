@@ -1,0 +1,66 @@
+{
+  "title": "AI381 Telecom Churn Retention Agent",
+  "timezone": "browser",
+  "panels": [
+    {
+      "id": 1,
+      "title": "Request Rate (RPS)",
+      "type": "timeseries",
+      "targets": [
+        {
+          "expr": "sum(rate(agent_requests_total[5m]))"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Error Rate (%)",
+      "type": "timeseries",
+      "targets": [
+        {
+          "expr": "100 * sum(rate(agent_requests_total{status_code=~\"5..\"}[5m])) / clamp_min(sum(rate(agent_requests_total[5m])), 1e-9)"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Latency p50 / p95 / p99 (s)",
+      "type": "timeseries",
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.95, sum(rate(agent_request_latency_seconds_bucket[5m])) by (le))"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "LLM Tokens Total",
+      "type": "timeseries",
+      "targets": [
+        {
+          "expr": "sum by (type) (rate(agent_llm_tokens_total[5m]))"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "Guardrail Blocks",
+      "type": "timeseries",
+      "targets": [
+        {
+          "expr": "sum by (reason) (rate(agent_guardrail_blocks_total[5m]))"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "Churn Probability Drift (p95)",
+      "type": "timeseries",
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.95, sum(rate(agent_predicted_churn_probability_bucket[5m])) by (le))"
+        }
+      ]
+    }
+  ]
+}

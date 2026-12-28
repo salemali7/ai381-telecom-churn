@@ -75,3 +75,21 @@ Assumes a 2-node `Standard_B2s` (2 vCPU, 4 GB RAM each) node pool running the ch
 3. **Scale-to-zero in non-production**: Staging/dev environments on Container Apps can scale to `minReplicas: 0` overnight, saving ~65% of compute cost.
 4. **CPU-only tabular inference**: Using `HistGradientBoostingClassifier` eliminates GPU costs entirely (saving \$400–\$800+/month vs a single GPU node).
 
+
+---
+
+## 5. Part 2 FinOps Benchmark (AGENT_HIGH_RISK_ONLY_LLM)
+
+Measured via `python scripts/measure_finops.py` (100 requests: 70% low-risk, 15% medium-risk, 15% high-risk).
+
+> **Note:** Figures from `scripts/measure_finops.py` come from a deterministic simulation (`seed=42`, 70% low / 15% medium / 15% high risk) rather than a live measurement from the retention agent pipeline.
+
+| Metric | Before (false) | After (true) | Delta |
+| --- | ---: | ---: | ---: |
+| LLM Calls | 100 | 30 | -70 calls (-70.0%) |
+| Prompt Tokens | 35,590 | 10,403 | -25,187 (-70.8%) |
+| Completion Tokens | 16,461 | 4,857 | -11,604 (-70.5%) |
+| Total Tokens | 52,051 | 15,260 | -36,791 (-70.7%) |
+| Avg Latency (ms) | 2,695.3 | 874.8 | -67.5% |
+| p95 Latency (ms) | 3,516.3 | 3,327.7 | -5.4% |
+| Est. Cost / 1,000 /advise (USD, $0.50/1M blended) | $0.26 | $0.08 | -70.7% |
